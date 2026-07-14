@@ -47,13 +47,37 @@ repos:
         pass_filenames: false
         always_run: true
         
-      # Quick smoke tests
-      - id: smoke-tests
-        name: Run smoke tests
-        entry: bash -c 'pytest tests/ -k "smoke or test_import" --tb=line -q --maxfail=1'
-        language: system
-        pass_filenames: false
-        stages: [commit]
+      # NO TEST HOOK HERE — ON PURPOSE. Tests run in CI
+      # (.github/workflows/validation.yml), not at commit time.
+      #
+      # The hook that used to sit here (inherited verbatim from
+      # pip-project-template) was:
+      #
+      #   - id: smoke-tests
+      #     entry: bash -c 'pytest tests/ -k "smoke or test_import" --tb=line -q --maxfail=1'
+      #     language: system
+      #     stages: [commit]        # ← on EVERY commit
+      #
+      # `language: system` runs the entry against whatever `pytest` is on the
+      # ambient $PATH. A bare command name is a $PATH LOOKUP, so it resolves to
+      # whichever virtualenv happens to be active at commit time — a different
+      # interpreter, with a different package set, on every machine. Measured
+      # 2026-07-14, same repo, same config:
+      #     host      -> /home/ywatanabe/.env-3.11/bin/pytest   (py3.11)
+      #     container -> /opt/venv-sac/bin/pytest               (py3.12, no repo deps)
+      #
+      # Declaring `pytest>=7` in [project.optional-dependencies].dev (which this
+      # repo does) does NOT fix that: pre-commit never activates your dev venv.
+      # A gate that is nondeterministic across machines is worse than no gate —
+      # it blocks honest commits while catching nothing. The sibling instance of
+      # this hook (figrecipe's) ran ZERO tests fleet-wide for weeks while
+      # blocking every Python commit.
+      #
+      # If a commit-time test gate is ever wanted, it MUST be `language: python`
+      # + `additional_dependencies: ["pytest>=7"]` (pre-commit then builds an
+      # isolated venv and the dep is explicit) and be bounded with `files:`.
+      #
+      # Enforced by scitex-dev audit rule PS-HOOK-001.
 
       # Check for debug code
       - id: no-debug-code
